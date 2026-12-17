@@ -7,12 +7,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import asc, or_, select
+from sqlalchemy import asc, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.adapters.qqmusic_mcp import QQMusicMCPAdapter
 from app.db.database import SessionLocal, get_db
-from app.db.models import Song, SyncRun, utcnow
+from app.db.models import Song, SongTag, SyncRun, utcnow
 from app.services.ai_service import (
     ai_job_manager,
     call_openai_compatible_chat,
@@ -229,6 +229,23 @@ def get_ai_tagging_status() -> dict[str, Any]:
 def cancel_ai_tagging() -> dict[str, Any]:
     cancelled = ai_job_manager.request_cancel()
     return {"cancel_requested": cancelled, "state": ai_job_manager.state.to_dict()}
+
+
+@router.post("/ai/tags/reset")
+def reset_ai_tags(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Clear only AI-generated tags so user can re-run with improved prompt/taxonomy.
+    Preserves all manual tags, dimension locks, and free deterministic rule tags."""
+    if ai_job_manager.is_running():
+        raise HTTPException(status_code=409, detail="请先停止正在运行的 AI 分类任务。")
+    deleted = db.execute(delete(SongTag).where(SongTag.source == "ai")).rowcount or 0
+    songs = db.scalars(select(Song).where(Song.ai_status != "pending")).all()
+    for s in songs:
+        s.ai_status = "pending"
+        s.ai_confidence = None
+        s.ai_reason = None
+        s.ai_tagged_at = None
+    db.commit()
+    return {"deleted_ai_tags": deleted, "reset_songs": len(songs)}
 
 
 @router.post("/sync/enrich/start")

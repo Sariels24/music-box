@@ -43,6 +43,12 @@ class CreateDimensionRequest(BaseModel):
     is_ai_managed: bool = False
 
 
+class UpdateDimensionRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    is_ai_managed: bool | None = None
+    is_multi_select: bool | None = None
+
+
 class CreateTagRequest(BaseModel):
     dimension_id: str
     name: str = Field(min_length=1, max_length=40)
@@ -208,6 +214,51 @@ def create_dimension(
         is_builtin=dim.is_builtin,
         sort_order=dim.sort_order,
         tags=[],
+    )
+
+
+@router.patch("/tags/dimensions/{dimension_id}", response_model=TagDimensionOut)
+def update_dimension(
+    dimension_id: str,
+    req: UpdateDimensionRequest,
+    db: Session = Depends(get_db),
+) -> TagDimensionOut:
+    dim = (
+        db.scalars(
+            select(TagDimension)
+            .where(TagDimension.id == dimension_id)
+            .options(joinedload(TagDimension.tags))
+        )
+        .unique()
+        .first()
+    )
+    if dim is None:
+        raise HTTPException(status_code=404, detail="Dimension not found")
+    if req.name is not None:
+        dim.name = req.name.strip()
+    if req.is_ai_managed is not None:
+        dim.is_ai_managed = req.is_ai_managed
+    if req.is_multi_select is not None:
+        dim.is_multi_select = req.is_multi_select
+    db.commit()
+    return TagDimensionOut(
+        id=dim.id,
+        name=dim.name,
+        is_multi_select=dim.is_multi_select,
+        is_ai_managed=dim.is_ai_managed,
+        is_builtin=dim.is_builtin,
+        sort_order=dim.sort_order,
+        tags=[
+            TagOut(
+                id=t.id,
+                dimension_id=t.dimension_id,
+                name=t.name,
+                color=t.color,
+                is_builtin=t.is_builtin,
+                sort_order=t.sort_order,
+            )
+            for t in sorted(dim.tags, key=lambda x: (x.sort_order, x.id))
+        ],
     )
 
 

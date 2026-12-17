@@ -11,7 +11,7 @@ from app.db import database as db_mod
 from app.db.database import create_db_engine, init_db
 from app.db.models import Song, Tag, TagDimension
 from app.main import create_app
-from app.services.ai_service import apply_ai_result_to_song, load_ai_config
+from app.services.ai_service import apply_ai_result_to_song, build_tagging_prompt, load_ai_config
 
 
 def _setup_test_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -68,7 +68,8 @@ def test_manual_tag_edit_lock_and_ai_protection(tmp_path: Path, monkeypatch: pyt
         assert r_patch.json()["rating"] == 5
         assert r_patch.json()["notes"] == "最爱千禧华语 R&B"
 
-        # 4. Run AI result application: tries to overwrite locked 'genre' with Rock, and fills unlocked 'mood' + 'language'
+        # 4. Run AI result application: tries to overwrite locked 'genre' with Rock, ignores disabled 'mood',
+        # and fills unlocked AI-enabled 'tempo' + 'language' + 'region'
         with TestSession() as db:
             song = db.get(Song, "mid_jay_01")
             assert song is not None
@@ -83,8 +84,10 @@ def test_manual_tag_edit_lock_and_ai_protection(tmp_path: Path, monkeypatch: pyt
                     "tags": {
                         "decade": ["00s"],
                         "language": ["国语"],
+                        "region": ["港台"],
+                        "tempo": ["中速"],
                         "genre": ["Rock", "Pop"],  # Should be IGNORED because genre is locked!
-                        "mood": ["怀旧", "伤感"],
+                        "mood": ["怀旧", "伤感"],   # Should be IGNORED because mood.is_ai_managed is False by default!
                     },
                     "confidence": 0.93,
                     "reason": "经典千禧周氏抒情R&B",
@@ -96,14 +99,21 @@ def test_manual_tag_edit_lock_and_ai_protection(tmp_path: Path, monkeypatch: pyt
             assert summary["skipped_locked_dims"] == 1
             assert summary["ai_status"] == "tagged"
 
-        # Verify locked genre stayed R&B only, while unlocked mood/language got populated by AI
+        # Verify locked genre stayed R&B only, disabled mood stayed empty, while unlocked tempo/language/region got populated
         r_song = client.get("/api/songs/mid_jay_01").json()
         genre_names = [t["name"] for t in r_song["tags"] if t["dimension_id"] == "genre"]
-        mood_names = {t["name"] for t in r_song["tags"] if t["dimension_id"] == "mood"}
+        mood_names = [t["name"] for t in r_song["tags"] if t["dimension_id"] == "mood"]
         lang_names = [t["name"] for t in r_song["tags"] if t["dimension_id"] == "language"]
+        tempo_names = [t["name"] for t in r_song["tags"] if t["dimension_id"] == "tempo"]
         assert genre_names == ["R&B"]
-        assert mood_names == {"怀旧", "伤感"}
+        assert mood_names == []
         assert lang_names == ["国语"]
+        assert tempo_names == ["中速"]
+
+        # Verify user can toggle is_ai_managed on any dimension via PATCH
+        r_toggle = client.patch("/api/tags/dimensions/mood", json={"is_ai_managed": True})
+        assert r_toggle.status_code == 200
+        assert r_toggle.json()["is_ai_managed"] is True
 
         # 5. Unlock genre dimension
         r_unlock = client.delete("/api/songs/mid_jay_01/locks/genre")
@@ -155,3 +165,15 @@ def test_ai_settings_dpapi_masked(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
             cfg = load_ai_config(db, include_secret=True)
             assert cfg["api_key"] == "sk-secret-998877665544"
             assert cfg["batch_size"] == 12
+
+
+def test_build_tagging_prompt_handles_json_braces() -> None:
+    sys_prompt, user_prompt = build_tagging_prompt(
+        [{"song_mid": "m1", "title": "晴天", "singer": "周杰伦"}],
+        [
+            {"id": "genre", "name": "风格", "is_multi_select": True, "tags": ["Pop", "R&B"]},
+            {"id": "tempo", "name": "节奏", "is_multi_select": False, "tags": ["舒缓", "中速"]},
+        ],
+    )
+    assert '"items"' in sys_prompt
+    assert "晴天" in user_prompt

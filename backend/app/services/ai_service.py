@@ -168,19 +168,66 @@ def build_tagging_prompt(
         tags_str = "、".join(dim["tags"])
         dim_lines.append(f'- {dim["id"]}（{dim["name"]}，{mode}）：[{tags_str}]')
 
+    active_dim_ids = {d["id"] for d in taxonomy}
+    has_subjective = bool(active_dim_ids.intersection({"mood", "scene"}))
+
+    example_tags: dict[str, list[str]] = {}
+    if "decade" in active_dim_ids:
+        example_tags["decade"] = ["00s"]
+    if "language" in active_dim_ids:
+        example_tags["language"] = ["国语"]
+    if "region" in active_dim_ids:
+        example_tags["region"] = ["港台"]
+    if "genre" in active_dim_ids:
+        example_tags["genre"] = ["R&B", "抒情/Ballad"]
+    if "tempo" in active_dim_ids:
+        example_tags["tempo"] = ["中速"]
+    if "version" in active_dim_ids:
+        example_tags["version"] = ["原版"]
+    if "mood" in active_dim_ids:
+        example_tags["mood"] = ["深情/虐恋"]
+    if "scene" in active_dim_ids:
+        example_tags["scene"] = ["深夜独处"]
+    example_json = json.dumps(
+        {
+            "items": [
+                {
+                    "song_mid": "...",
+                    "tags": example_tags,
+                    "confidence": 0.92,
+                    "reason": "简短中文分类依据",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+
+    subjective_rules = (
+        "\n- 对于情绪/场景维度：宁缺毋滥（1~2个最鲜明标签），严禁把「伤感」「治愈」「怀旧」当万能默认词，"
+        "也不要把所有慢歌机械归为「学习」（学习时很多人喜欢有稳定律动/提神的流行/摇滚/电音/ACG）。"
+        if has_subjective
+        else ""
+    )
+
     system_prompt = (
-        "你是专业的私人音乐库分类助手。根据歌曲名称、歌手、专辑、发行年份和已知信息，"
-        "为每首歌曲分配最准确的多维标签。\n"
-        "严格要求：\n"
-        "1. 只能从下方每个维度的可选标签列表中选择，严禁自造不存在的标签名。\n"
-        "2. 单选维度返回 0~1 个标签；多选维度返回 1~3 个最贴切的标签。\n"
-        "3. 如果发行年份已提供，decade 必须严格匹配年份（如 2005 -> 00s，1998 -> 90s，2016 -> 10s，2023 -> 20s）。\n"
-        "4. 如果确实无法判断某维度，可留空数组，并在 confidence 给出 0~1 的置信度（不确定的歌给 <0.65）。\n"
-        "5. 只输出合法 JSON，格式为：\n"
-        '{"items": [{"song_mid": "...", "tags": {"decade": ["00s"], "language": ["国语"], "region": ["港台"], '
-        '"genre": ["R&B", "Pop"], "mood": ["浪漫", "怀旧"], "scene": ["睡前"], "tempo": ["舒缓"], "version": ["原版"]}, '
-        '"confidence": 0.92, "reason": "简短中文理由"}]}\n\n'
-        "可用标签维度：\n" + "\n".join(dim_lines)
+        "你是专注客观音乐属性的私人音乐库分类助手。根据歌曲名称、歌手、专辑、发行年份、BPM 与已有元数据，"
+        "严格只在下方列出的「已启用维度」内打标签，绝不输出未启用维度。\n"
+        "核心打标原则：\n"
+        "1. 只能从每个维度的可选标签列表中选择，严禁自造标签。\n"
+        "2. 重点做好客观/半客观细分：\n"
+        "   - 风格（genre，多选，可给 1~4 个具体标签）：**严禁把 `Pop` 当成每首歌的默认占位符**！只有纯粹主流流行、没有更具体风格时才选 `Pop`。请尽量从「音乐曲风 + 文化/载体属性」两个角度同时打标，例如：\n"
+        "     * 许嵩《天龙八部之宿敌》→ `[\"国风/古风\", \"OST/原声\", \"R&B\"]`（不要用 Pop 占坑）\n"
+        "     * 《INTERNET OVERDOSE》→ `[\"ACG/二次元\", \"OST/原声\", \"电子\"]`\n"
+        "     * 许嵩《玫瑰花的葬礼》→ `[\"抒情/Ballad\", \"R&B\", \"Hip-Hop\"]`\n"
+        "     * 张学友《如果这都不算爱》→ `[\"Rock\", \"抒情/Ballad\"]`\n"
+        "     * 动画/二次元游戏曲同时标 `ACG/二次元` 与 `OST/原声` 再叠加具体曲风（如 `Rock`/`电子`/`抒情/Ballad`/`轻音乐`）。\n"
+        "   - 节奏（tempo，单选）：若提供了 bpm>0，严格参照 BPM（<78 舒缓，78~105 中速，106~135 轻快，>135 强烈）；若 bpm 缺失，按原曲实际编曲速度准确判断。\n"
+        "   - 地区（region，单选）：按歌手/乐队真实所属地区精准区分中国大陆、港台、日本、韩国、欧美。\n"
+        f"   - 年代/语种/版本：若发行年份或语种已明确，严格遵循客观事实。{subjective_rules}\n"
+        "3. 对确实不熟悉的冷门曲目不要硬猜，留空不确定维度并在 confidence 给出 <0.65。\n"
+        "4. 只输出合法 JSON，格式示例：\n"
+        f"{example_json}\n\n"
+        "当前已启用的标签维度：\n" + "\n".join(dim_lines)
     )
     if custom_prompt.strip():
         system_prompt += f"\n\n用户补充偏好：\n{custom_prompt.strip()}"
@@ -482,18 +529,38 @@ class AITaggingJobManager:
                         .all()
                     )
                     song_map = {s.song_mid: s for s in songs}
-                    songs_payload = [
-                        {
-                            "song_mid": s.song_mid,
-                            "title": s.title,
-                            "singer": s.singer_names,
-                            "album": s.album_name or "",
-                            "release_year": s.release_year,
-                            "qq_language": s.qq_language or "",
-                        }
-                        for mid in chunk_mids
-                        if (s := song_map.get(mid)) is not None
-                    ]
+                    songs_payload = []
+                    for mid in chunk_mids:
+                        s = song_map.get(mid)
+                        if s is None:
+                            continue
+                        existing_tags: dict[str, list[str]] = {}
+                        for st in s.song_tags:
+                            if st.source in ("rule", "manual"):
+                                # Skip QQ Music's overly coarse rule-level 'Pop' hint so the LLM doesn't anchor on Pop
+                                if st.source == "rule" and st.tag.dimension_id == "genre" and st.tag.name == "Pop":
+                                    continue
+                                existing_tags.setdefault(st.tag.dimension_id, []).append(st.tag.name)
+                        bpm_val = None
+                        try:
+                            raw_meta = json.loads(s.raw_metadata_json or "{}")
+                            if isinstance(raw_meta, dict) and raw_meta.get("bpm"):
+                                bpm_int = int(raw_meta["bpm"])
+                                if bpm_int > 0:
+                                    bpm_val = bpm_int
+                        except Exception:
+                            bpm_val = None
+                        songs_payload.append(
+                            {
+                                "song_mid": s.song_mid,
+                                "title": s.title,
+                                "singer": s.singer_names,
+                                "album": s.album_name or "",
+                                "release_year": s.release_year,
+                                "bpm": bpm_val,
+                                "existing_tags": existing_tags,
+                            }
+                        )
 
                 sys_prompt, user_prompt = build_tagging_prompt(
                     songs_payload, taxonomy, cfg.get("custom_prompt", "")

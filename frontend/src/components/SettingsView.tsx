@@ -296,6 +296,19 @@ export function SettingsView({ onLibraryChanged, onNotify }: Props) {
     onNotify('已请求停止 AI 批量分类（已完成批次已保存）');
   };
 
+  const handleResetAITags = async () => {
+    if (!window.confirm('确定清空之前 AI 生成的标签吗？（你手动修改锁定的标签与免费规则补全的年代/语种/地区/流派/节奏/版本会完整保留）')) {
+      return;
+    }
+    try {
+      const res = await api.resetAITags();
+      onNotify(`已清空 ${res.deleted_ai_tags} 条 AI 标签（重置 ${res.reset_songs} 首为待分类），现在可以调整提示词后重新试跑`);
+      onLibraryChanged();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '清空 AI 标签失败', 'err');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* QQ Music Readonly Sync Section */}
@@ -554,12 +567,21 @@ export function SettingsView({ onLibraryChanged, onNotify }: Props) {
               <Square className="h-3.5 w-3.5" /> 暂停 / 取消任务
             </button>
           ) : (
-            <button
-              onClick={handleStartAITagging}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
-            >
-              <Play className="h-3.5 w-3.5" /> 开始 AI 批量分类
-            </button>
+            <>
+              <button
+                onClick={handleStartAITagging}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
+              >
+                <Play className="h-3.5 w-3.5" /> 开始 AI 批量分类
+              </button>
+              <button
+                onClick={() => void handleResetAITags()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                title="仅清除 AI 打上的标签，保留人工锁定与免费规则标签"
+              >
+                清空旧 AI 标签重跑
+              </button>
+            </>
           )}
         </div>
 

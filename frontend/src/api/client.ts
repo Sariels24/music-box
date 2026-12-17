@@ -147,6 +147,12 @@ export const api = {
   createDimension: (body: { name: string; is_multi_select: boolean; is_ai_managed: boolean }) =>
     apiFetch<TagDimension>('/api/tags/dimensions', { method: 'POST', body: JSON.stringify(body) }),
 
+  updateDimension: (dimensionId: string, body: { name?: string; is_ai_managed?: boolean; is_multi_select?: boolean }) =>
+    apiFetch<TagDimension>(`/api/tags/dimensions/${encodeURIComponent(dimensionId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
   deleteDimension: (dimensionId: string) =>
     apiFetch<{ deleted: string }>(`/api/tags/dimensions/${encodeURIComponent(dimensionId)}`, { method: 'DELETE' }),
 
@@ -193,6 +199,9 @@ export const api = {
   getAITaggingStatus: () => apiFetch<AITagJobState>('/api/ai/tag/status'),
 
   cancelAITagging: () => apiFetch<{ cancel_requested: boolean; state: AITagJobState }>('/api/ai/tag/cancel', { method: 'POST' }),
+
+  resetAITags: () =>
+    apiFetch<{ deleted_ai_tags: number; reset_songs: number }>('/api/ai/tags/reset', { method: 'POST' }),
 
   startEnrichment: (max_songs?: number, scope: 'unenriched' | 'liked_only' | 'all' = 'unenriched') =>
     apiFetch<EnrichJobState>('/api/sync/enrich/start', {

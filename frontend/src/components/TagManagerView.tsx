@@ -56,6 +56,20 @@ export function TagManagerView({ dimensions, onRefresh, onNotify }: Props) {
     }
   };
 
+  const handleToggleDimensionAI = async (dim: TagDimension) => {
+    try {
+      await api.updateDimension(dim.id, { is_ai_managed: !dim.is_ai_managed });
+      await onRefresh();
+      onNotify(
+        !dim.is_ai_managed
+          ? `已开启「${dim.name}」的 AI 自动打标`
+          : `已关闭「${dim.name}」的 AI 自动打标（仅由你人工维护）`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新维度设置失败', 'err');
+    }
+  };
+
   const handleDeleteDimension = async (dim: TagDimension) => {
     if (!window.confirm(`确定删除自定义维度「${dim.name}」及其所有标签吗？`)) return;
     try {
@@ -132,11 +146,17 @@ export function TagManagerView({ dimensions, onRefresh, onNotify }: Props) {
                   <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-400">
                     {dim.is_multi_select ? '多选' : '单选'}
                   </span>
-                  {dim.is_ai_managed && (
-                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-300">
-                      AI 参与
-                    </span>
-                  )}
+                  <button
+                    onClick={() => void handleToggleDimensionAI(dim)}
+                    className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                      dim.is_ai_managed
+                        ? 'bg-sky-500/20 text-sky-300 border border-sky-500/35 hover:bg-sky-500/30'
+                        : 'bg-slate-800/90 text-slate-400 border border-slate-700 hover:text-slate-200'
+                    }`}
+                    title="点击切换：是否允许 AI 批量分类时为该维度打标"
+                  >
+                    {dim.is_ai_managed ? 'AI 参与：开' : 'AI 参与：关（仅人工）'}
+                  </button>
                 </div>
                 {!dim.is_builtin && (
                   <button
