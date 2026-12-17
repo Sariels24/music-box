@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.qqmusic_mcp import QQMusicAdapterProtocol
 from app.config import settings
-from app.db.models import QQPlaylist, QQPlaylistSong, Song, SyncRun, utcnow
+from app.db.models import QQPlaylist, QQPlaylistSong, SmartPlaylist, Song, SyncRun, utcnow
 from app.services.tagging_rules import apply_rule_tags_for_song
 
 
@@ -309,6 +309,8 @@ class SyncService:
             "new_liked": 0,
             "unliked_count": 0,
             "playlists_synced": 0,
+            "playlists_removed": 0,
+            "songs_removed": 0,
             "enriched_songs": 0,
             "enrich_errors": 0,
         }
@@ -493,6 +495,8 @@ class SyncService:
         if include_playlists:
             pl_resp = await self.adapter.list_playlists()
             playlists_raw = _extract_playlist_list(pl_resp)
+            seen_dir_ids: set[str] = {"201"}
+
             for pl_raw in playlists_raw:
                 dir_id = str(
                     pl_raw.get("directory_id")
@@ -503,6 +507,7 @@ class SyncService:
                 ).strip()
                 if not dir_id:
                     continue
+                seen_dir_ids.add(dir_id)
 
                 is_liked_pl = dir_id == "201"
                 name = str(pl_raw.get("name") or pl_raw.get("title") or pl_raw.get("diss_name") or f"歌单 {dir_id}")
@@ -546,6 +551,40 @@ class SyncService:
                 elif not is_liked_pl and tid is None:
                     pl_obj.song_count = int(pl_raw.get("song_count") or 0)
                 session.commit()
+
+            # Remove stale local QQ playlist mirrors that were deleted on QQ Music
+            if playlists_raw:
+                stale_pls = session.scalars(
+                    select(QQPlaylist).where(QQPlaylist.dir_id.not_in(seen_dir_ids))
+                ).all()
+                for stale in stale_pls:
+                    # Detach any SmartPlaylist linked to this deleted QQ playlist so next sync recreates cleanly
+                    linked_sps = session.scalars(
+                        select(SmartPlaylist).where(SmartPlaylist.qq_dir_id == stale.dir_id)
+                    ).all()
+                    for sp in linked_sps:
+                        sp.qq_dir_id = None
+                        sp.qq_tid = None
+                    session.delete(stale)
+                    stats["playlists_removed"] += 1
+                if stale_pls:
+                    session.commit()
+
+                # Prune orphan songs that are no longer in "我喜欢" AND no longer in any remaining QQ playlist.
+                # Only runs after a complete sync (liked + all playlists) with non-empty remote data to prevent accidental wipes.
+                if current_liked_mids or stats["playlists_synced"] > 0:
+                    in_any_playlist_subq = select(QQPlaylistSong.song_mid).distinct()
+                    orphan_songs = session.scalars(
+                        select(Song).where(
+                            Song.is_liked.is_(False),
+                            Song.song_mid.not_in(in_any_playlist_subq),
+                        )
+                    ).all()
+                    for orphan in orphan_songs:
+                        session.delete(orphan)
+                        stats["songs_removed"] += 1
+                    if orphan_songs:
+                        session.commit()
 
 
 def export_local_backup(session: Session, backup_dir: Path | None = None) -> dict[str, Any]:

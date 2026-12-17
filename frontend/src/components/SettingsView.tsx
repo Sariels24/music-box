@@ -139,7 +139,10 @@ export function SettingsView({ onLibraryChanged, onNotify }: Props) {
     setSyncing(true);
     try {
       const run = await api.syncReadonly({ include_playlists: true, enrich_metadata: false });
-      onNotify(`只读同步完成：我喜欢 ${run.stats.liked_total ?? 0} 首，新增 ${run.stats.new_songs ?? 0} 首`);
+      const removed = Number(run.stats.songs_removed ?? 0);
+      onNotify(
+        `同步完成：我喜欢 ${run.stats.liked_total ?? 0} 首，新增 ${run.stats.new_songs ?? 0} 首${removed > 0 ? `，清理已删 ${removed} 首` : ''}`
+      );
       onLibraryChanged();
       setSyncRuns(await api.listSyncRuns());
     } catch (err) {

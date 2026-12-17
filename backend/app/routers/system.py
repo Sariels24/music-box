@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import socket
+import subprocess
+import sys
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -42,6 +45,9 @@ def verify_lan_pin(db: Session, provided_pin: str | None) -> bool:
     return secrets.compare_digest(stored, _hash_pin(provided_pin.strip()))
 
 
+_IPV4_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
+
+
 def _ip_priority(ip: str) -> tuple[int, str]:
     """Prioritize standard private LAN ranges (192.168/10/172.16-31) over VPN/TUN virtual adapters."""
     if ip.startswith("192.168."):
@@ -55,13 +61,50 @@ def _ip_priority(ip: str) -> tuple[int, str]:
     return (9, ip)
 
 
+def _is_usable_ipv4(ip: str) -> bool:
+    if ip.startswith("127.") or ip.startswith("169.254.") or ip == "0.0.0.0":
+        return False
+    parts = ip.split(".")
+    if len(parts) != 4:
+        return False
+    try:
+        nums = [int(p) for p in parts]
+    except ValueError:
+        return False
+    if any(n < 0 or n > 255 for n in nums):
+        return False
+    # Exclude subnet masks (255.x.x.x) and broadcast addresses (x.x.x.255)
+    if nums[0] == 255 or nums[3] in (0, 255):
+        return False
+    return True
+
+
 def _detect_lan_ipv4s() -> list[str]:
     ips: list[str] = []
+
+    # On Windows, parse `ipconfig` so real Wi-Fi/Ethernet LAN IPs are found even when Clash/TUN hijacks default route
+    if sys.platform == "win32":
+        try:
+            proc = subprocess.run(
+                ["ipconfig"],
+                capture_output=True,
+                timeout=3,
+            )
+            raw = proc.stdout.decode("gbk", errors="ignore")
+            for line in raw.splitlines():
+                if "IPv4" not in line and "IP Address" not in line:
+                    continue
+                for match in _IPV4_RE.findall(line):
+                    if _is_usable_ipv4(match) and match not in ips:
+                        ips.append(match)
+        except Exception:
+            pass
+
     try:
         hostname = socket.gethostname()
         for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
             ip = info[4][0]
-            if ip and not ip.startswith("127.") and not ip.startswith("169.254.") and ip not in ips:
+            if _is_usable_ipv4(ip) and ip not in ips:
                 ips.append(ip)
     except OSError:
         pass
@@ -70,12 +113,17 @@ def _detect_lan_ipv4s() -> list[str]:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("8.8.8.8", 80))
             ip = s.getsockname()[0]
-            if ip and not ip.startswith("127.") and not ip.startswith("169.254.") and ip not in ips:
+            if _is_usable_ipv4(ip) and ip not in ips:
                 ips.append(ip)
     except OSError:
         pass
 
     ips.sort(key=_ip_priority)
+    # If real private LAN IPs exist, put them first and omit Clash/TUN fake IPs (198.18.x.x / 28.0.0.1)
+    private_lan = [ip for ip in ips if _ip_priority(ip)[0] < 9]
+    if private_lan:
+        others = [ip for ip in ips if _ip_priority(ip)[0] >= 9 and not ip.startswith(("28.0.", "198.18."))]
+        return private_lan + others
     return ips
 
 

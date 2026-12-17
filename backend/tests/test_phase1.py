@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.adapters.qqmusic_mcp import QQMusicMCPAdapter, ReadOnlyGuardError
 from app.db.database import create_db_engine, init_db
-from app.db.models import Song, SongDimensionLock, SongTag, Tag
+from app.db.models import QQPlaylist, Song, SongDimensionLock, SongTag, Tag
 from app.main import create_app
 from app.routers.library import get_mcp_adapter
 from app.services.sync_service import SyncService, export_local_backup
@@ -222,9 +222,38 @@ async def test_readonly_sync_rule_tags_lock_and_backup(tmp_path: Path) -> None:
         reloaded_langs = [st.tag.name for st in song_live_reloaded.song_tags if st.tag.dimension_id == "language"]
         assert reloaded_langs == ["粤语"]
 
+        # Verify deleting a playlist on QQ Music removes the playlist AND prunes songs that only lived there,
+        # and unliking a song not in any playlist completely deletes it from local library.
+        db.add(Song(song_mid="001OnlyInDeletedPlaylist", title="仅在已删歌单", singer_names="测试", is_liked=False))
+        db.flush()
+        from app.db.models import QQPlaylistSong
+        db.add(QQPlaylistSong(dir_id="12", song_mid="001OnlyInDeletedPlaylist", position=99))
+        db.commit()
+
+        # Also remove '001NewLiked2024' from liked_songs (and it is in no other playlist)
+        mock_adapter.liked_songs = [s for s in mock_adapter.liked_songs if s["song_mid"] != "001NewLiked2024"]
+
+        async def _list_playlists_after_delete() -> dict[str, Any]:
+            return {
+                "result": [
+                    {"directory_id": 201, "playlist_id": "201", "name": "我喜欢", "song_count": len(mock_adapter.liked_songs)},
+                ]
+            }
+
+        mock_adapter.list_playlists = _list_playlists_after_delete  # type: ignore[method-assign]
+        run3 = await service.run_readonly_sync(db, include_playlists=True, enrich_metadata=False)
+        stats3 = json.loads(run3.stats_json)
+        assert stats3["playlists_removed"] >= 1
+        assert stats3["songs_removed"] == 2
+        assert db.get(QQPlaylist, "12") is None
+        assert db.get(Song, "001OnlyInDeletedPlaylist") is None
+        assert db.get(Song, "001NewLiked2024") is None
+        # Songs still in "我喜欢" remain intact
+        assert db.get(Song, "0039MnYb0qxYhV") is not None
+
         # Verify local JSON & CSV backup export
         backup = export_local_backup(db, backup_dir=tmp_path / "backups")
-        assert backup["song_count"] == 4
+        assert backup["song_count"] == 3
         assert Path(backup["json_path"]).is_file()
         assert Path(backup["csv_path"]).is_file()
 
