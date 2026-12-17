@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
@@ -45,6 +45,13 @@ def init_db(target_engine: Engine | None = None) -> None:
 
     eng = target_engine or engine
     Base.metadata.create_all(bind=eng)
+
+    # Lightweight additive migration for existing SQLite databases
+    with eng.begin() as conn:
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(tag_dimensions)")).all()}
+        if "is_visible" not in cols:
+            conn.execute(text("ALTER TABLE tag_dimensions ADD COLUMN is_visible BOOLEAN NOT NULL DEFAULT 1"))
+
     with sessionmaker(bind=eng, autoflush=False, autocommit=False)() as session:
         seed_default_taxonomy(session)
 

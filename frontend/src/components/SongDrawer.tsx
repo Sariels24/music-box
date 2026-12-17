@@ -32,6 +32,7 @@ export function SongDrawer({ song, dimensions, onClose, onUpdated, onNotify }: P
   const [savingNotes, setSavingNotes] = useState(false);
   const [busyDim, setBusyDim] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
+  const [showHiddenDims, setShowHiddenDims] = useState(false);
 
   useEffect(() => {
     setNotes(song?.notes ?? '');
@@ -157,11 +158,19 @@ export function SongDrawer({ song, dimensions, onClose, onUpdated, onNotify }: P
               </span>
               <a
                 href={pickSongPlayUrl(song)}
-                target="_blank"
-                rel="noreferrer"
+                target={pickSongPlayUrl(song).startsWith('http') ? 'musicbox_qq_player' : undefined}
                 className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300 hover:bg-emerald-500/25"
               >
                 QQ 音乐打开 <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
+                href={song.h5_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-slate-300 hover:bg-slate-700"
+                title="备用 H5 链接（若手机浏览器拦截协议跳转可使用）"
+              >
+                H5 备用 <ExternalLink className="h-3 w-3" />
               </a>
             </div>
           </div>
@@ -231,7 +240,9 @@ export function SongDrawer({ song, dimensions, onClose, onUpdated, onNotify }: P
               </h3>
             </div>
 
-            {dimensions.map((dim) => {
+            {dimensions
+              .filter((d) => d.is_visible || showHiddenDims)
+              .map((dim) => {
               const selected = new Set(selectedByDim.get(dim.id) ?? []);
               const isLocked = lockedSet.has(dim.id);
               const isBusy = busyDim === dim.id;
@@ -296,6 +307,20 @@ export function SongDrawer({ song, dimensions, onClose, onUpdated, onNotify }: P
                 </div>
               );
             })}
+
+            {dimensions.some((d) => !d.is_visible) && (
+              <button
+                onClick={() => setShowHiddenDims((v) => !v)}
+                className="w-full rounded-xl border border-dashed border-slate-800 py-2 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              >
+                {showHiddenDims
+                  ? '收起已隐藏维度'
+                  : `展开已隐藏维度（${dimensions
+                      .filter((d) => !d.is_visible)
+                      .map((d) => d.name)
+                      .join(' / ')}）`}
+              </button>
+            )}
           </div>
 
           {/* Notes */}

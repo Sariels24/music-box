@@ -12,6 +12,7 @@ export interface TagDimension {
   name: string;
   is_multi_select: boolean;
   is_ai_managed: boolean;
+  is_visible: boolean;
   is_builtin: boolean;
   sort_order: number;
   tags: TagItem[];

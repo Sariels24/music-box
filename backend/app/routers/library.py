@@ -368,6 +368,7 @@ def list_tag_dimensions(db: Session = Depends(get_db)) -> list[TagDimensionOut]:
             name=d.name,
             is_multi_select=d.is_multi_select,
             is_ai_managed=d.is_ai_managed,
+            is_visible=d.is_visible,
             is_builtin=d.is_builtin,
             sort_order=d.sort_order,
             tags=[

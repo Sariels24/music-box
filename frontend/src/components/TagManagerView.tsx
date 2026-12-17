@@ -70,6 +70,20 @@ export function TagManagerView({ dimensions, onRefresh, onNotify }: Props) {
     }
   };
 
+  const handleToggleDimensionVisible = async (dim: TagDimension) => {
+    try {
+      await api.updateDimension(dim.id, { is_visible: !dim.is_visible });
+      await onRefresh();
+      onNotify(
+        !dim.is_visible
+          ? `已在筛选栏恢复显示「${dim.name}」`
+          : `已在筛选栏隐藏「${dim.name}」（可随时在此重新显示）`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新显示状态失败', 'err');
+    }
+  };
+
   const handleDeleteDimension = async (dim: TagDimension) => {
     if (!window.confirm(`确定删除自定义维度「${dim.name}」及其所有标签吗？`)) return;
     try {
@@ -147,6 +161,17 @@ export function TagManagerView({ dimensions, onRefresh, onNotify }: Props) {
                     {dim.is_multi_select ? '多选' : '单选'}
                   </span>
                   <button
+                    onClick={() => void handleToggleDimensionVisible(dim)}
+                    className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                      dim.is_visible
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25'
+                        : 'bg-slate-800/90 text-slate-500 border border-slate-700 hover:text-slate-200'
+                    }`}
+                    title="点击切换：是否在主筛选栏与歌曲抽屉中显示该维度"
+                  >
+                    {dim.is_visible ? '筛选栏：显示' : '筛选栏：已隐藏'}
+                  </button>
+                  <button
                     onClick={() => void handleToggleDimensionAI(dim)}
                     className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
                       dim.is_ai_managed
@@ -155,7 +180,7 @@ export function TagManagerView({ dimensions, onRefresh, onNotify }: Props) {
                     }`}
                     title="点击切换：是否允许 AI 批量分类时为该维度打标"
                   >
-                    {dim.is_ai_managed ? 'AI 参与：开' : 'AI 参与：关（仅人工）'}
+                    {dim.is_ai_managed ? 'AI 参与：开' : 'AI 参与：关'}
                   </button>
                 </div>
                 {!dim.is_builtin && (

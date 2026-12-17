@@ -707,8 +707,7 @@ export function SmartPlaylistsView({
                     {playUrl && (
                       <a
                         href={playUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                        target={playUrl.startsWith('http') ? 'musicbox_qq_player' : undefined}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800"
                         title="在 QQ 音乐打开整张歌单连续播放"
                       >
@@ -781,8 +780,7 @@ export function SmartPlaylistsView({
                   </div>
                   <a
                     href={pickSongPlayUrl(song)}
-                    target="_blank"
-                    rel="noreferrer"
+                    target={pickSongPlayUrl(song).startsWith('http') ? 'musicbox_qq_player' : undefined}
                     onClick={(e) => e.stopPropagation()}
                     className="shrink-0 text-xs text-emerald-400 hover:underline"
                   >

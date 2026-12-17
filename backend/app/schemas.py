@@ -20,6 +20,7 @@ class TagDimensionOut(BaseModel):
     name: str
     is_multi_select: bool
     is_ai_managed: bool
+    is_visible: bool = True
     is_builtin: bool
     sort_order: int
     tags: list[TagOut] = Field(default_factory=list)

@@ -117,6 +117,7 @@ class TagDimension(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     is_multi_select: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_ai_managed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 

@@ -46,6 +46,7 @@ class CreateDimensionRequest(BaseModel):
 class UpdateDimensionRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=40)
     is_ai_managed: bool | None = None
+    is_visible: bool | None = None
     is_multi_select: bool | None = None
 
 
@@ -211,6 +212,7 @@ def create_dimension(
         name=dim.name,
         is_multi_select=dim.is_multi_select,
         is_ai_managed=dim.is_ai_managed,
+        is_visible=dim.is_visible,
         is_builtin=dim.is_builtin,
         sort_order=dim.sort_order,
         tags=[],
@@ -238,6 +240,8 @@ def update_dimension(
         dim.name = req.name.strip()
     if req.is_ai_managed is not None:
         dim.is_ai_managed = req.is_ai_managed
+    if req.is_visible is not None:
+        dim.is_visible = req.is_visible
     if req.is_multi_select is not None:
         dim.is_multi_select = req.is_multi_select
     db.commit()
@@ -246,6 +250,7 @@ def update_dimension(
         name=dim.name,
         is_multi_select=dim.is_multi_select,
         is_ai_managed=dim.is_ai_managed,
+        is_visible=dim.is_visible,
         is_builtin=dim.is_builtin,
         sort_order=dim.sort_order,
         tags=[

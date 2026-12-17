@@ -62,6 +62,7 @@ DEFAULT_DIMENSIONS: list[dict] = [
         "name": "情绪",
         "is_multi_select": True,
         "is_ai_managed": False,
+        "is_visible": False,
         "sort_order": 5,
         "tags": [
             "开心",
@@ -88,6 +89,7 @@ DEFAULT_DIMENSIONS: list[dict] = [
         "name": "场景",
         "is_multi_select": True,
         "is_ai_managed": False,
+        "is_visible": False,
         "sort_order": 6,
         "tags": [
             "开车",
@@ -141,6 +143,7 @@ def seed_default_taxonomy(session: Session) -> None:
                 name=dim_spec["name"],
                 is_multi_select=dim_spec["is_multi_select"],
                 is_ai_managed=dim_spec["is_ai_managed"],
+                is_visible=dim_spec.get("is_visible", True),
                 is_builtin=True,
                 sort_order=dim_spec["sort_order"],
             )

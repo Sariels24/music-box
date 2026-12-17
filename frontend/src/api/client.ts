@@ -147,7 +147,10 @@ export const api = {
   createDimension: (body: { name: string; is_multi_select: boolean; is_ai_managed: boolean }) =>
     apiFetch<TagDimension>('/api/tags/dimensions', { method: 'POST', body: JSON.stringify(body) }),
 
-  updateDimension: (dimensionId: string, body: { name?: string; is_ai_managed?: boolean; is_multi_select?: boolean }) =>
+  updateDimension: (
+    dimensionId: string,
+    body: { name?: string; is_ai_managed?: boolean; is_visible?: boolean; is_multi_select?: boolean }
+  ) =>
     apiFetch<TagDimension>(`/api/tags/dimensions/${encodeURIComponent(dimensionId)}`, {
       method: 'PATCH',
       body: JSON.stringify(body),

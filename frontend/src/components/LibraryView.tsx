@@ -72,7 +72,8 @@ export function LibraryView({
     (yearMax ? 1 : 0) +
     (ratingMin ? 1 : 0);
 
-  const visibleDims = showAllDims ? dimensions : dimensions.slice(0, 5);
+  const enabledDims = dimensions.filter((d) => d.is_visible && d.tags.length > 0);
+  const visibleDims = showAllDims ? enabledDims : enabledDims.slice(0, 4);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
@@ -343,10 +344,9 @@ export function LibraryView({
                       >
                         <a
                           href={pickSongPlayUrl(song)}
-                          target="_blank"
-                          rel="noreferrer"
+                          target={pickSongPlayUrl(song).startsWith('http') ? 'musicbox_qq_player' : undefined}
                           className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-emerald-400 hover:bg-emerald-500/15"
-                          title="在 QQ 音乐打开（手机自动使用 H5 唤起链接）"
+                          title="手机端直连 qqmusic:// 协议唤起 App，电脑端复用同一个 QQ 音乐播放标签页"
                         >
                           播放 <ExternalLink className="h-3 w-3" />
                         </a>
