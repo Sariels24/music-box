@@ -11,6 +11,7 @@ from app.config import PROJECT_ROOT, settings
 from app.db.database import SessionLocal, init_db
 from app.routers.ai import router as ai_router
 from app.routers.library import router as library_router
+from app.routers.search import router as search_router
 from app.routers.smart_playlists import router as smart_playlists_router
 from app.routers.system import router as system_router, verify_lan_pin
 from app.routers.tags_and_songs import router as tags_and_songs_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(tags_and_songs_router)
     app.include_router(ai_router)
     app.include_router(smart_playlists_router)
+    app.include_router(search_router)
     app.include_router(system_router)
 
     # Serve built React frontend on the same port (single-port local & LAN usage)

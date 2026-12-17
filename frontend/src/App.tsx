@@ -3,6 +3,7 @@ import {
   BarChart3,
   Clock,
   Disc3,
+  Globe,
   Heart,
   HelpCircle,
   ListMusic,
@@ -21,6 +22,7 @@ import {
 import { api, savePin } from './api/client';
 import { AnalyticsView } from './components/AnalyticsView';
 import { LibraryView } from './components/LibraryView';
+import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { SmartPlaylistsView } from './components/SmartPlaylistsView';
 import { SongDrawer } from './components/SongDrawer';
@@ -30,6 +32,7 @@ import type { Playlist, SmartPlaylist, SmartRule, Song, TagDimension } from './t
 type ActiveSection =
   | { type: 'library'; preset: 'all' | 'liked' | 'recent' | 'pending' | 'needs_review' }
   | { type: 'playlist'; dirId: string; name: string }
+  | { type: 'search' }
   | { type: 'smart'; id: number | null }
   | { type: 'analytics' }
   | { type: 'tags' }
@@ -53,6 +56,7 @@ export default function App() {
     match_mode: 'ALL' | 'ANY';
     rules: SmartRule[];
   } | null>(null);
+  const [onlineSearchSeed, setOnlineSearchSeed] = useState('');
 
   // Filters & query state
   const [searchInput, setSearchInput] = useState('');
@@ -379,6 +383,17 @@ export default function App() {
             </button>
             <button
               onClick={() => {
+                setSection({ type: 'search' });
+                setMobileMenuOpen(false);
+              }}
+              className={navBtn(section.type === 'search')}
+            >
+              <span className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-emerald-400" /> 全网搜歌
+              </span>
+            </button>
+            <button
+              onClick={() => {
                 setSection({ type: 'library', preset: 'liked' });
                 setPage(1);
                 setMobileMenuOpen(false);
@@ -594,10 +609,31 @@ export default function App() {
                     setSection({ type: 'library', preset: 'all' });
                   }
                 }}
-                placeholder="搜索歌名、歌手、专辑..."
-                className="w-full rounded-xl border border-slate-800 bg-slate-900/90 py-2 pl-9 pr-3 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                placeholder="搜本地曲库（歌名、歌手、专辑）..."
+                className="w-full rounded-xl border border-slate-800 bg-slate-900/90 py-2 pl-9 pr-8 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
               />
+              {searchInput && (
+                <button
+                  onClick={() => setSearchInput('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-slate-200"
+                  title="清空搜索"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
+            {searchInput.trim() && section.type !== 'search' && (
+              <button
+                onClick={() => {
+                  setOnlineSearchSeed(searchInput.trim());
+                  setSection({ type: 'search' });
+                }}
+                className="hidden shrink-0 items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 sm:inline-flex"
+                title="在 QQ 音乐全网搜索该关键词并可直接收藏"
+              >
+                <Globe className="h-3.5 w-3.5" /> 去全网搜
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -667,6 +703,19 @@ export default function App() {
             />
           )}
 
+          {section.type === 'search' && (
+            <SearchView
+              playlists={playlists}
+              initialQuery={onlineSearchSeed}
+              onClearInitialQuery={() => setOnlineSearchSeed('')}
+              onLibraryChanged={() => {
+                void loadMetadata();
+                void loadSongs();
+              }}
+              onNotify={notify}
+            />
+          )}
+
           {section.type === 'smart' && (
             <SmartPlaylistsView
               dimensions={dimensions}
@@ -716,6 +765,14 @@ export default function App() {
           }`}
         >
           <Disc3 className="h-5 w-5" /> 曲库
+        </button>
+        <button
+          onClick={() => setSection({ type: 'search' })}
+          className={`flex flex-col items-center gap-0.5 text-[10px] ${
+            section.type === 'search' ? 'text-emerald-400' : 'text-slate-400'
+          }`}
+        >
+          <Globe className="h-5 w-5" /> 搜歌
         </button>
         <button
           onClick={() => setSection({ type: 'smart', id: null })}

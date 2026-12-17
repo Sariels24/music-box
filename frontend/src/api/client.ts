@@ -5,6 +5,8 @@ import type {
   EnrichJobState,
   NetworkInfo,
   Playlist,
+  QQSearchResponse,
+  QQSearchSong,
   ScheduleConfig,
   SmartPlaylist,
   SmartPlaylistDetail,
@@ -305,5 +307,39 @@ export const api = {
     apiFetch<{ ok: boolean }>('/api/system/security/verify-pin', {
       method: 'POST',
       body: JSON.stringify({ pin }),
+    }),
+
+  // Online QQ Music Search & Collect
+  searchQQMusic: (q: string, page = 1, page_size = 20) => {
+    const sp = new URLSearchParams({ q, page: String(page), page_size: String(page_size) });
+    return apiFetch<QQSearchResponse>(`/api/qq/search?${sp.toString()}`);
+  },
+
+  getQQLyrics: (mid: string) =>
+    apiFetch<{ mid: string; lyric: string }>(`/api/qq/songs/${encodeURIComponent(mid)}/lyrics`),
+
+  collectQQSong: (song: QQSearchSong, target_dir_id: string) =>
+    apiFetch<{
+      ok: boolean;
+      song_mid: string;
+      title: string;
+      added_to_qq: boolean;
+      target_dir_id: string;
+      target_playlist_name: string;
+    }>('/api/qq/collect', {
+      method: 'POST',
+      body: JSON.stringify({
+        song: {
+          mid: song.mid,
+          song_id: song.song_id,
+          song_type: song.song_type,
+          name: song.name,
+          singers: song.singers,
+          album: song.album,
+          album_mid: song.album_mid,
+          duration_seconds: song.duration_seconds,
+        },
+        target_dir_id,
+      }),
     }),
 };

@@ -218,3 +218,27 @@ export interface NetworkInfo {
   pin_enabled: boolean;
   lan_script: string;
 }
+
+export interface QQSearchSong {
+  mid: string;
+  song_id: number | null;
+  song_type: number;
+  name: string;
+  singers: string[];
+  singer_names: string;
+  album: string;
+  album_mid: string;
+  duration_seconds: number;
+  in_library: boolean;
+  is_liked: boolean;
+  h5_url: string;
+  desktop_url: string;
+}
+
+export interface QQSearchResponse {
+  query: string;
+  page: number;
+  page_size: number;
+  total: number;
+  items: QQSearchSong[];
+}
